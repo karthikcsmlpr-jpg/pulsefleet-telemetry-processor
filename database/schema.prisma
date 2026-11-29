@@ -1,0 +1,263 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  DISPATCHER
+  OPERATOR
+  MAINTENANCE
+}
+
+enum AmbulanceStatus {
+  ACTIVE
+  DISPATCHED
+  MAINTENANCE
+  OFFLINE
+}
+
+enum MissionStatus {
+  IDLE
+  EN_ROUTE
+  ON_SCENE
+  TRANSPORTING
+  RETURNING
+  OFFLINE
+}
+
+enum HeartbeatStatus {
+  HEALTHY
+  DEGRADED
+  LOST
+}
+
+enum GpsStatus {
+  CONNECTED
+  WEAK
+  DISCONNECTED
+}
+
+enum AlertSeverity {
+  CRITICAL
+  WARNING
+  INFO
+}
+
+enum AlertStatus {
+  ACTIVE
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+enum AlertType {
+  ENGINE_OVERHEAT
+  LOW_BATTERY
+  LOW_FUEL
+  ABNORMAL_TIRE_PRESSURE
+  GPS_DISCONNECTED
+  VEHICLE_OFFLINE
+  OVERSPEEDING
+  CONDENSE_ANOMALY
+}
+
+enum AlertSource {
+  ALERT_ENGINE
+  CONDENSE_PIPELINE
+}
+
+enum MaintenanceType {
+  PREVENTIVE
+  CORRECTIVE
+  EMERGENCY_REPAIR
+  INSPECTION
+}
+
+enum MaintenanceStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  OVERDUE
+}
+
+enum MaintenancePriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum MissionLifecycleStatus {
+  DISPATCHED
+  EN_ROUTE
+  ON_SCENE
+  TRANSPORTING
+  COMPLETED
+  CANCELLED
+}
+
+enum MissionPriority {
+  P1_CRITICAL
+  P2_URGENT
+  P3_ROUTINE
+}
+
+model User {
+  id                 String              @id @default(uuid()) @db.Uuid
+  email              String              @unique
+  passwordHash       String              @map("password_hash")
+  name               String
+  role               UserRole            @default(OPERATOR)
+  isDevSeed          Boolean             @default(false) @map("is_dev_seed")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+  acknowledgedAlerts Alert[]             @relation("AlertAcknowledgedBy")
+  createdMaintenance MaintenanceRecord[] @relation("MaintenanceCreatedBy")
+
+  @@index([role])
+  @@map("users")
+}
+
+model Ambulance {
+  id                   String              @id @default(uuid()) @db.Uuid
+  vehicleId            String              @unique @map("vehicle_id")
+  registrationNumber   String              @unique @map("registration_number")
+  model                String
+  baseStation          String              @map("base_station")
+  status               AmbulanceStatus     @default(ACTIVE)
+  currentMissionStatus MissionStatus       @default(IDLE) @map("current_mission_status")
+  healthScore          Float               @default(100) @map("health_score")
+  lastLatitude         Float?              @map("last_latitude")
+  lastLongitude        Float?              @map("last_longitude")
+  lastSpeed            Float?              @map("last_speed")
+  lastHeartbeatAt      DateTime?           @map("last_heartbeat_at")
+  createdAt            DateTime            @default(now()) @map("created_at")
+  updatedAt            DateTime            @updatedAt @map("updated_at")
+  telemetry            Telemetry[]
+  alerts               Alert[]
+  maintenanceRecords   MaintenanceRecord[]
+  missions             Mission[]
+
+  @@index([status])
+  @@index([currentMissionStatus])
+  @@index([lastHeartbeatAt])
+  @@map("ambulances")
+}
+
+model Telemetry {
+  id                 String          @id @default(uuid()) @db.Uuid
+  ambulanceId        String          @map("ambulance_id") @db.Uuid
+  vehicleId          String          @map("vehicle_id")
+  registrationNumber String          @map("registration_number")
+  latitude           Float
+  longitude          Float
+  speed              Float
+  engineTemperature  Float           @map("engine_temperature")
+  batteryVoltage     Float           @map("battery_voltage")
+  fuelLevel          Float           @map("fuel_level")
+  tirePressure       Float           @map("tire_pressure")
+  tirePressures      Json?           @map("tire_pressures")
+  heartbeatStatus    HeartbeatStatus @map("heartbeat_status")
+  gpsStatus          GpsStatus       @map("gps_status")
+  missionStatus      MissionStatus   @map("mission_status")
+  healthScore        Float           @map("health_score")
+  sourcePipeline     String          @default("condense-kafka") @map("source_pipeline")
+  pipelineMetadata   Json?           @map("pipeline_metadata")
+  recordedAt         DateTime        @map("recorded_at")
+  ingestedAt         DateTime        @default(now()) @map("ingested_at")
+
+  ambulance Ambulance @relation(fields: [ambulanceId], references: [id], onDelete: Cascade)
+
+  @@index([ambulanceId, recordedAt(sort: Desc)])
+  @@index([vehicleId, recordedAt(sort: Desc)])
+  @@index([recordedAt(sort: Desc)])
+  @@index([sourcePipeline])
+  @@map("telemetry")
+}
+
+model Alert {
+  id               String        @id @default(uuid()) @db.Uuid
+  ambulanceId      String        @map("ambulance_id") @db.Uuid
+  vehicleId        String        @map("vehicle_id")
+  alertType        AlertType     @map("alert_type")
+  severity         AlertSeverity
+  title            String
+  message          String
+  metricName       String        @map("metric_name")
+  metricValue      Float?        @map("metric_value")
+  thresholdValue   Float?        @map("threshold_value")
+  status           AlertStatus   @default(ACTIVE)
+  dedupeKey        String        @map("dedupe_key")
+  source           AlertSource   @default(ALERT_ENGINE)
+  occurrenceCount  Int           @default(1) @map("occurrence_count")
+  firstTriggeredAt DateTime      @default(now()) @map("first_triggered_at")
+  lastTriggeredAt  DateTime      @default(now()) @map("last_triggered_at")
+  acknowledgedAt   DateTime?     @map("acknowledged_at")
+  acknowledgedById String?       @map("acknowledged_by_id") @db.Uuid
+  acknowledgedNote String?       @map("acknowledged_note")
+  resolvedAt       DateTime?     @map("resolved_at")
+
+  ambulance      Ambulance @relation(fields: [ambulanceId], references: [id], onDelete: Cascade)
+  acknowledgedBy User?     @relation("AlertAcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
+
+  @@index([ambulanceId, status])
+  @@index([dedupeKey, status])
+  @@index([severity, status])
+  @@index([lastTriggeredAt(sort: Desc)])
+  @@map("alerts")
+}
+
+model MaintenanceRecord {
+  id               String              @id @default(uuid()) @db.Uuid
+  ambulanceId      String              @map("ambulance_id") @db.Uuid
+  title            String
+  maintenanceType  MaintenanceType     @map("maintenance_type")
+  faultCode        String?             @map("fault_code")
+  faultDescription String?             @map("fault_description")
+  status           MaintenanceStatus   @default(SCHEDULED)
+  priority         MaintenancePriority @default(MEDIUM)
+  scheduledDate    DateTime            @map("scheduled_date")
+  completedDate    DateTime?           @map("completed_date")
+  odometerKm       Int?                @map("odometer_km")
+  technicianName   String?             @map("technician_name")
+  costEstimate     Float?              @map("cost_estimate")
+  notes            String?
+  createdById      String?             @map("created_by_id") @db.Uuid
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+
+  ambulance Ambulance @relation(fields: [ambulanceId], references: [id], onDelete: Cascade)
+  createdBy User?     @relation("MaintenanceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([ambulanceId, status])
+  @@index([status, scheduledDate])
+  @@map("maintenance_records")
+}
+
+model Mission {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  ambulanceId         String                 @map("ambulance_id") @db.Uuid
+  missionCode         String                 @unique @map("mission_code")
+  incidentType        String                 @map("incident_type")
+  priority            MissionPriority        @default(P2_URGENT)
+  status              MissionLifecycleStatus @default(DISPATCHED)
+  originAddress       String                 @map("origin_address")
+  destinationHospital String                 @map("destination_hospital")
+  originLat           Float                  @map("origin_lat")
+  originLng           Float                  @map("origin_lng")
+  destLat             Float                  @map("dest_lat")
+  destLng             Float                  @map("dest_lng")
+  dispatchedAt        DateTime               @default(now()) @map("dispatched_at")
+  completedAt         DateTime?              @map("completed_at")
+  notes               String?
+
+  ambulance Ambulance @relation(fields: [ambulanceId], references: [id], onDelete: Cascade)
+
+  @@index([ambulanceId, status])
+  @@index([dispatchedAt(sort: Desc)])
+  @@map("missions")
+}

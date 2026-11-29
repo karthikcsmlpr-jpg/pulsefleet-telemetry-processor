@@ -1,0 +1,127 @@
+{
+  "platform": "Zeliot Condense",
+  "documentationBasis": "Verified Condense Connectors, Data Utility, Alert Utility, Data Simulator, and Custom Transformation Framework concepts",
+  "pipeline": {
+    "workspaceName": "${CONDENSE_WORKSPACE_NAME}",
+    "pipelineName": "${CONDENSE_PIPELINE_NAME}",
+    "internalTopics": {
+      "rawIngestTopic": "condense.pulsefleet.telemetry.raw",
+      "normalizedTopic": "condense.pulsefleet.telemetry.normalized",
+      "alertsTopic": "condense.pulsefleet.alerts"
+    },
+    "inputOptions": {
+      "primaryKafkaInputConnector": {
+        "connectorType": "Apache Kafka (Input, Stream)",
+        "general": {
+          "title": "PulseFleet Raw Telemetry Kafka Input"
+        },
+        "kafka": {
+          "bootstrapServers": "${KAFKA_BROKERS}",
+          "topicName": "${KAFKA_INPUT_TOPIC}",
+          "securityProtocol": "${KAFKA_SECURITY_PROTOCOL}",
+          "saslMechanism": "${KAFKA_SASL_MECHANISM}",
+          "username": "${KAFKA_SASL_USERNAME}",
+          "password": "${KAFKA_SASL_PASSWORD}"
+        },
+        "condense": {
+          "outputTopic": "condense.pulsefleet.telemetry.raw"
+        }
+      },
+      "optionalDataSimulatorConnector": {
+        "connectorType": "Data Simulator (Input, Stream)",
+        "general": {
+          "title": "PulseFleet Condense Built-in Data Simulator"
+        },
+        "condense": {
+          "outputTopic": "condense.pulsefleet.telemetry.raw"
+        },
+        "notes": "Use when testing Condense pipeline inside the Condense Workspace without connecting an external producer."
+      }
+    },
+    "processing": {
+      "optionA_noCodeUtilities": {
+        "dataUtility": {
+          "utilityType": "Data Utility",
+          "inputTopic": "condense.pulsefleet.telemetry.raw",
+          "outputTopic": "condense.pulsefleet.telemetry.normalized",
+          "fieldMappings": [
+            { "action": "ensureField", "target": "recordedAt", "source": "timestamp" },
+            { "action": "setLiteral", "target": "pipelineMetadata.source", "value": "condense-data-utility" },
+            { "action": "setTimestamp", "target": "pipelineMetadata.processedAt" }
+          ]
+        },
+        "alertUtility": {
+          "utilityType": "Alert Utility",
+          "inputTopic": "condense.pulsefleet.telemetry.normalized",
+          "outputTopic": "condense.pulsefleet.alerts",
+          "groupBy": "vehicleId",
+          "durationSeconds": 5,
+          "ruleGroups": [
+            {
+              "name": "Critical Engine Overheat",
+              "operator": "AND",
+              "conditions": [{ "field": "engineTemperature", "operator": ">", "value": 108 }]
+            },
+            {
+              "name": "Low Battery or Low Fuel",
+              "operator": "OR",
+              "conditions": [
+                { "field": "batteryVoltage", "operator": "<", "value": 12.0 },
+                { "field": "fuelLevel", "operator": "<", "value": 20 }
+              ]
+            },
+            {
+              "name": "Abnormal Tire Pressure or GPS Disconnected",
+              "operator": "OR",
+              "conditions": [
+                { "field": "tirePressure", "operator": "<", "value": 26 },
+                { "field": "tirePressure", "operator": ">", "value": 44 },
+                { "field": "gpsStatus", "operator": "==", "value": "DISCONNECTED" }
+              ]
+            }
+          ]
+        }
+      },
+      "optionB_customTransform": {
+        "framework": "Condense Custom Transformation Framework (CTF)",
+        "sourceDirectory": "condense/custom-transform",
+        "language": "TypeScript",
+        "inputTopic": "condense.pulsefleet.telemetry.raw",
+        "outputTopic": "condense.pulsefleet.telemetry.normalized",
+        "alertsTopic": "condense.pulsefleet.alerts"
+      }
+    },
+    "outputOptions": {
+      "primaryKafkaOutputConnector": {
+        "connectorType": "Apache Kafka (Output, Stream)",
+        "general": {
+          "title": "PulseFleet Processed Telemetry Kafka Output"
+        },
+        "kafka": {
+          "bootstrapServers": "${KAFKA_BROKERS}",
+          "topicName": "${KAFKA_OUTPUT_TOPIC}",
+          "securityProtocol": "${KAFKA_SECURITY_PROTOCOL}",
+          "username": "${KAFKA_SASL_USERNAME}",
+          "password": "${KAFKA_SASL_PASSWORD}"
+        },
+        "condense": {
+          "topicInput": "condense.pulsefleet.telemetry.normalized"
+        }
+      },
+      "optionalHttpOutputConnector": {
+        "connectorType": "HTTP Output Connector",
+        "condense": {
+          "topicInput": "condense.pulsefleet.telemetry.normalized"
+        },
+        "http": {
+          "endpointUrl": "https://<YOUR_PUBLIC_OR_VPC_BACKEND_HOST>/api/pipeline/condense/ingest",
+          "method": "POST",
+          "headers": {
+            "Content-Type": "application/json",
+            "x-condense-secret": "${CONDENSE_WEBHOOK_SECRET}"
+          }
+        }
+      }
+    }
+  }
+}

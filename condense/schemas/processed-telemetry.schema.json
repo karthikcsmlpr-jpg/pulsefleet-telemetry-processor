@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://pulsefleet.local/schemas/processed-telemetry.schema.json",
+  "title": "PulseFleet Processed Telemetry Event (Condense Output Topic)",
+  "description": "Normalized, enriched event published by Condense (Data Utility / Custom Transform) to KAFKA_OUTPUT_TOPIC.",
+  "type": "object",
+  "required": [
+    "vehicleId",
+    "registrationNumber",
+    "latitude",
+    "longitude",
+    "speed",
+    "engineTemperature",
+    "batteryVoltage",
+    "fuelLevel",
+    "tirePressure",
+    "heartbeatStatus",
+    "gpsStatus",
+    "missionStatus",
+    "healthScore",
+    "recordedAt",
+    "pipelineMetadata"
+  ],
+  "properties": {
+    "vehicleId": { "type": "string" },
+    "registrationNumber": { "type": "string" },
+    "latitude": { "type": "number" },
+    "longitude": { "type": "number" },
+    "speed": { "type": "number" },
+    "engineTemperature": { "type": "number" },
+    "batteryVoltage": { "type": "number" },
+    "fuelLevel": { "type": "number" },
+    "tirePressure": { "type": "number" },
+    "tirePressures": {
+      "type": "object",
+      "properties": {
+        "frontLeft": { "type": "number" },
+        "frontRight": { "type": "number" },
+        "rearLeft": { "type": "number" },
+        "rearRight": { "type": "number" }
+      }
+    },
+    "heartbeatStatus": { "type": "string", "enum": ["HEALTHY", "DEGRADED", "LOST"] },
+    "gpsStatus": { "type": "string", "enum": ["CONNECTED", "WEAK", "DISCONNECTED"] },
+    "missionStatus": {
+      "type": "string",
+      "enum": ["IDLE", "EN_ROUTE", "ON_SCENE", "TRANSPORTING", "RETURNING", "OFFLINE"]
+    },
+    "healthScore": { "type": "number", "minimum": 0, "maximum": 100 },
+    "detectedAnomalies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["alertType", "severity", "metricName", "metricValue", "thresholdValue", "message"],
+        "properties": {
+          "alertType": { "type": "string" },
+          "severity": { "type": "string", "enum": ["CRITICAL", "WARNING", "INFO"] },
+          "metricName": { "type": "string" },
+          "metricValue": { "type": "number" },
+          "thresholdValue": { "type": "number" },
+          "message": { "type": "string" }
+        }
+      }
+    },
+    "recordedAt": { "type": "string", "format": "date-time" },
+    "pipelineMetadata": {
+      "type": "object",
+      "required": ["source", "processedAt"],
+      "properties": {
+        "source": { "type": "string" },
+        "workspaceName": { "type": "string" },
+        "pipelineName": { "type": "string" },
+        "transformVersion": { "type": "string" },
+        "processedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

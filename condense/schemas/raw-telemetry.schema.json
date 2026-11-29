@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://pulsefleet.local/schemas/raw-telemetry.schema.json",
+  "title": "PulseFleet Raw Ambulance Telemetry Event",
+  "description": "Schema for raw telemetry produced by the Ambulance Telemetry Simulator or Condense Data Simulator onto KAFKA_INPUT_TOPIC.",
+  "type": "object",
+  "required": [
+    "vehicleId",
+    "registrationNumber",
+    "latitude",
+    "longitude",
+    "speed",
+    "engineTemperature",
+    "batteryVoltage",
+    "fuelLevel",
+    "tirePressure",
+    "heartbeatStatus",
+    "gpsStatus",
+    "missionStatus",
+    "timestamp"
+  ],
+  "properties": {
+    "vehicleId": { "type": "string", "minLength": 2 },
+    "registrationNumber": { "type": "string", "minLength": 2 },
+    "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
+    "longitude": { "type": "number", "minimum": -180, "maximum": 180 },
+    "speed": { "type": "number", "minimum": 0, "maximum": 240 },
+    "engineTemperature": { "type": "number", "minimum": -40, "maximum": 200 },
+    "batteryVoltage": { "type": "number", "minimum": 0, "maximum": 36 },
+    "fuelLevel": { "type": "number", "minimum": 0, "maximum": 100 },
+    "tirePressure": { "type": "number", "minimum": 0, "maximum": 120 },
+    "tirePressures": {
+      "type": "object",
+      "properties": {
+        "frontLeft": { "type": "number" },
+        "frontRight": { "type": "number" },
+        "rearLeft": { "type": "number" },
+        "rearRight": { "type": "number" }
+      }
+    },
+    "heartbeatStatus": { "type": "string", "enum": ["HEALTHY", "DEGRADED", "LOST"] },
+    "gpsStatus": { "type": "string", "enum": ["CONNECTED", "WEAK", "DISCONNECTED"] },
+    "missionStatus": {
+      "type": "string",
+      "enum": ["IDLE", "EN_ROUTE", "ON_SCENE", "TRANSPORTING", "RETURNING", "OFFLINE"]
+    },
+    "timestamp": { "type": "string", "format": "date-time" }
+  }
+}

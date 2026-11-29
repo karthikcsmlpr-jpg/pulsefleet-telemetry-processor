@@ -1,0 +1,28 @@
+{
+  "name": "pulsefleet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PulseFleet - Real-time Ambulance Fleet Monitoring & Intelligent Incident Response Platform",
+  "workspaces": [
+    "backend",
+    "frontend",
+    "simulator",
+    "condense/custom-transform"
+  ],
+  "scripts": {
+    "dev:backend": "npm --workspace=backend run dev",
+    "dev:frontend": "npm --workspace=frontend run dev",
+    "dev:simulator:local": "npm --workspace=simulator run start:local",
+    "dev:simulator:kafka": "npm --workspace=simulator run start:kafka",
+    "dev:transform": "npm --workspace=condense/custom-transform run dev",
+    "build": "npm --workspace=backend run build && npm --workspace=simulator run build && npm --workspace=condense/custom-transform run build && npm --workspace=frontend run build",
+    "test": "npm --workspace=backend run test && npm --workspace=simulator run test && npm --workspace=condense/custom-transform run test && npm --workspace=frontend run test",
+    "prisma:generate": "npm --workspace=backend run prisma:generate",
+    "prisma:migrate": "npm --workspace=backend run prisma:migrate",
+    "prisma:deploy": "npm --workspace=backend run prisma:deploy",
+    "prisma:seed": "npm --workspace=backend run prisma:seed"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
