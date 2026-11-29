@@ -101,3 +101,28 @@ If you want to verify the exact Kafka input -> transform -> Kafka output topolog
 npm run dev:transform
 ```
 This runs `condense/custom-transform` directly against your local Kafka broker using `KAFKA_INPUT_TOPIC` -> `KAFKA_OUTPUT_TOPIC`.
+
+---
+
+## Transform source layout (pure handler vs. local Kafka harness)
+
+The transform workspace separates the **pure event logic** from **Kafka connectivity**:
+
+| File | Responsibility |
+|------|----------------|
+| `condense/custom-transform/src/transformer.ts` | Pure, framework-free normalization + health scoring + anomaly rules. No I/O. |
+| `condense/custom-transform/src/index.ts` | Thin per-event handler: `handleTelemetryEvent(raw) -> { output, alerts }`. **No Kafka.** Also provides a STDIN line-per-event harness and `validateEnv()`. |
+| `condense/custom-transform/src/localKafkaRunner.ts` | **Local dev harness only.** The KafkaJS consumer/producer loop that reads the input topic, calls the handler, and writes the output + alerts topics. |
+
+> **Important:** The STDIN harness in `src/index.ts` is *not* a native Condense Custom Transform runtime contract — no such SDK/contract was found in this project. In Condense, the platform owns the Input/Output connectors; the transform itself is the pure `handleTelemetryEvent` function.
+
+The pure handler can be imported and unit-tested **without any Kafka credentials** — only the local harness needs `KAFKA_*` variables.
+
+### Scripts
+```bash
+npm --workspace=condense/custom-transform run dev        # local Kafka pipeline (same as dev:kafka)
+npm --workspace=condense/custom-transform run dev:kafka  # local Kafka pipeline
+npm --workspace=condense/custom-transform run dev:handler # STDIN per-event harness
+npm --workspace=condense/custom-transform run test        # vitest
+npm --workspace=condense/custom-transform run build       # tsc -> dist/
+```

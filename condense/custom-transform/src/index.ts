@@ -1,126 +1,174 @@
 import 'dotenv/config';
-import fs from 'node:fs';
-import { Kafka, logLevel, type SASLOptions } from 'kafkajs';
-import { transformTelemetryEvent, type RawTelemetryInput } from './transformer.js';
+import {
+  transformTelemetryEvent,
+  type RawTelemetryInput,
+  type ProcessedTelemetryOutput,
+  type DetectedAnomaly,
+  type TransformThresholds,
+} from './transformer.js';
 
-function buildKafkaClient(): Kafka {
-  const brokers = (process.env.KAFKA_BROKERS || 'localhost:9092')
-    .split(',')
-    .map((b) => b.trim())
-    .filter(Boolean);
+/**
+ * Condense Custom Transform — thin per-event handler.
+ *
+ * This file intentionally does NOT own Kafka connectivity. In a Condense
+ * pipeline the platform owns the Input/Output connectors and topic binding;
+ * a transform receives an event and returns a processed event.
+ *
+ * For local end-to-end testing against Docker Kafka, use the separate
+ * `localKafkaRunner.ts` harness (npm run dev:kafka).
+ */
 
-  const protocol = (process.env.KAFKA_SECURITY_PROTOCOL || 'PLAINTEXT').toUpperCase();
-  const useSsl = protocol === 'SSL' || protocol === 'SASL_SSL';
-  const useSasl = protocol === 'SASL_PLAINTEXT' || protocol === 'SASL_SSL';
+export interface AlertEvent extends DetectedAnomaly {
+  vehicleId: string;
+  registrationNumber: string;
+  recordedAt: string;
+  pipelineMetadata: ProcessedTelemetryOutput['pipelineMetadata'];
+}
 
-  const ssl = useSsl
-    ? {
-        rejectUnauthorized: process.env.KAFKA_SSL_REJECT_UNAUTHORIZED !== 'false',
-        ca: process.env.KAFKA_SSL_CA_PATH
-          ? [fs.readFileSync(process.env.KAFKA_SSL_CA_PATH, 'utf-8')]
-          : undefined,
-      }
-    : undefined;
+export interface HandleResult {
+  output: ProcessedTelemetryOutput;
+  alerts: AlertEvent[];
+}
 
-  let sasl: SASLOptions | undefined;
-  if (useSasl) {
-    const username = process.env.KAFKA_SASL_USERNAME;
-    const password = process.env.KAFKA_SASL_PASSWORD;
-    const mechanism = (process.env.KAFKA_SASL_MECHANISM || 'PLAIN').toLowerCase();
-    if (!username || !password) {
-      throw new Error('KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD are required for SASL protocols.');
+export interface HandlerContext {
+  workspaceName?: string;
+  pipelineName?: string;
+  thresholds?: TransformThresholds;
+}
+
+/**
+ * Validates required environment variables and fails fast on missing/invalid values.
+ * `KAFKA_*` connection vars are deliberately NOT required here — they belong to the
+ * local Kafka harness, not the transform handler.
+ */
+export function validateEnv(env: NodeJS.ProcessEnv = process.env): void {
+  const missing: string[] = [];
+
+  const requireNonEmpty = (key: string, fallback?: string) => {
+    const value = env[key] ?? fallback;
+    if (value === undefined || value === null || String(value).trim() === '') {
+      missing.push(key);
     }
-    if (mechanism === 'scram-sha-256') {
-      sasl = { mechanism: 'scram-sha-256', username, password };
-    } else if (mechanism === 'scram-sha-512') {
-      sasl = { mechanism: 'scram-sha-512', username, password };
-    } else {
-      sasl = { mechanism: 'plain', username, password };
+  };
+
+  requireNonEmpty('CONDENSE_INPUT_TOPIC', 'condense.pulsefleet.telemetry.raw');
+  requireNonEmpty('CONDENSE_OUTPUT_TOPIC', 'condense.pulsefleet.telemetry.normalized');
+
+  const numericEnvKeys = [
+    'ALERT_ENGINE_TEMP_WARNING_C',
+    'ALERT_ENGINE_TEMP_CRITICAL_C',
+    'ALERT_BATTERY_WARNING_V',
+    'ALERT_BATTERY_CRITICAL_V',
+    'ALERT_FUEL_WARNING_PCT',
+    'ALERT_FUEL_CRITICAL_PCT',
+    'ALERT_TIRE_MIN_WARNING_PSI',
+    'ALERT_TIRE_MIN_CRITICAL_PSI',
+    'ALERT_TIRE_MAX_WARNING_PSI',
+    'ALERT_TIRE_MAX_CRITICAL_PSI',
+    'ALERT_OVERSPEED_WARNING_KMH',
+    'ALERT_OVERSPEED_CRITICAL_KMH',
+  ];
+  for (const key of numericEnvKeys) {
+    const value = env[key];
+    if (value !== undefined && value !== '' && !Number.isFinite(Number(value))) {
+      throw new Error(`Environment variable ${key} must be numeric, got "${value}"`);
     }
   }
 
-  return new Kafka({
-    clientId: `${process.env.KAFKA_CLIENT_ID || 'pulsefleet'}-condense-transform`,
-    brokers,
-    ssl,
-    sasl,
-    logLevel: logLevel.WARN,
-    retry: {
-      initialRetryTime: 300,
-      retries: 10,
-    },
-  });
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing required environment variables: ${missing.join(', ')}. ` +
+      'Set them in the Condense Application configuration.'
+    );
+  }
 }
 
-async function run(): Promise<void> {
-  const inputTopic = process.env.CONDENSE_INPUT_TOPIC || process.env.KAFKA_INPUT_TOPIC || 'pulsefleet.telemetry.raw';
-  const outputTopic =
-    process.env.CONDENSE_OUTPUT_TOPIC || process.env.KAFKA_OUTPUT_TOPIC || 'pulsefleet.telemetry.processed';
-  const alertsTopic = process.env.KAFKA_ALERTS_TOPIC || 'pulsefleet.alerts.events';
-  const groupId = process.env.CONDENSE_TRANSFORM_GROUP_ID || 'pulsefleet-condense-transform-group';
+/**
+ * Parses a raw payload that may arrive as a JSON string or an already-decoded object.
+ */
+export function parseRawInput(payload: string | RawTelemetryInput): RawTelemetryInput {
+  if (typeof payload === 'string') {
+    const trimmed = payload.trim();
+    if (trimmed === '') {
+      throw new Error('Empty telemetry payload received');
+    }
+    try {
+      return JSON.parse(trimmed) as RawTelemetryInput;
+    } catch (err) {
+      throw new Error(`Invalid JSON telemetry payload: ${(err as Error).message}`);
+    }
+  }
+  if (payload === null || typeof payload !== 'object') {
+    throw new Error('Telemetry payload must be a JSON string or object');
+  }
+  return payload;
+}
 
-  const kafka = buildKafkaClient();
-  const consumer = kafka.consumer({ groupId });
-  const producer = kafka.producer();
-
-  await producer.connect();
-  await consumer.connect();
-  await consumer.subscribe({ topic: inputTopic, fromBeginning: false });
-
-  console.log(
-    `[Condense Custom Transform] Listening on "${inputTopic}" -> publishing processed events to "${outputTopic}"`
-  );
-
-  await consumer.run({
-    eachMessage: async ({ message }) => {
-      if (!message.value) return;
-      try {
-        const raw = JSON.parse(message.value.toString('utf-8')) as RawTelemetryInput;
-        const processed = transformTelemetryEvent(raw);
-
-        await producer.send({
-          topic: outputTopic,
-          messages: [
-            {
-              key: processed.vehicleId,
-              value: JSON.stringify(processed),
-            },
-          ],
-        });
-
-        if (processed.detectedAnomalies.length > 0) {
-          await producer.send({
-            topic: alertsTopic,
-            messages: processed.detectedAnomalies.map((anomaly) => ({
-              key: processed.vehicleId,
-              value: JSON.stringify({
-                vehicleId: processed.vehicleId,
-                registrationNumber: processed.registrationNumber,
-                recordedAt: processed.recordedAt,
-                pipelineMetadata: processed.pipelineMetadata,
-                ...anomaly,
-              }),
-            })),
-          });
-        }
-      } catch (err) {
-        console.error('[Condense Custom Transform] Failed to process message:', err);
-      }
-    },
+/**
+ * The transform's single responsibility: raw telemetry in -> processed telemetry + alerts out.
+ * Pure and synchronous — no I/O, no Kafka, safe to call per event.
+ */
+export function handleTelemetryEvent(
+  payload: string | RawTelemetryInput,
+  context: HandlerContext = {}
+): HandleResult {
+  const raw = parseRawInput(payload);
+  const output = transformTelemetryEvent(raw, {
+    workspaceName: context.workspaceName,
+    pipelineName: context.pipelineName,
+    thresholds: context.thresholds,
   });
 
-  const shutdown = async () => {
-    console.log('[Condense Custom Transform] Shutting down...');
-    await consumer.disconnect();
-    await producer.disconnect();
-    process.exit(0);
-  };
+  const alerts: AlertEvent[] = output.detectedAnomalies.map((anomaly) => ({
+    vehicleId: output.vehicleId,
+    registrationNumber: output.registrationNumber,
+    recordedAt: output.recordedAt,
+    pipelineMetadata: output.pipelineMetadata,
+    ...anomaly,
+  }));
 
+  return { output, alerts };
+}
+
+/**
+ * STDIN line-per-event harness — the smallest runnable transform surface
+ * (one JSON event per line in, one JSON result per line out).
+ */
+async function runStdinHarness(): Promise<void> {
+  validateEnv();
+
+  const readline = await import('node:readline');
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+
+  const shutdown = () => {
+    rl.close();
+  };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
+
+  for await (const line of rl) {
+    const trimmed = line.trim();
+    if (trimmed === '') continue;
+    try {
+      const result = handleTelemetryEvent(trimmed);
+      process.stdout.write(JSON.stringify(result) + '\n');
+    } catch (err) {
+      process.stderr.write(
+        JSON.stringify({ error: (err as Error).message, input: trimmed }) + '\n'
+      );
+    }
+  }
 }
 
-run().catch((err) => {
-  console.error('[Condense Custom Transform] Fatal startup error:', err);
-  process.exit(1);
-});
+const invokedDirectly =
+  process.argv[1] !== undefined &&
+  import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop() ?? '');
+
+if (invokedDirectly) {
+  runStdinHarness().catch((err) => {
+    process.stderr.write(
+      `[Condense Custom Transform] Fatal startup error: ${(err as Error).message}\n`
+    );
+    process.exit(1);
+  });
+}

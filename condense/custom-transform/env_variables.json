@@ -1,0 +1,181 @@
+[
+    {
+        "env_name": "CONDENSE_INPUT_TOPIC",
+        "variable_type": "String",
+        "mandatory": true,
+        "default_value": "condense.pulsefleet.telemetry.raw",
+        "about_variable": "Condense input topic"
+    },
+    {
+        "env_name": "CONDENSE_OUTPUT_TOPIC",
+        "variable_type": "String",
+        "mandatory": true,
+        "default_value": "condense.pulsefleet.telemetry.normalized",
+        "about_variable": "Condense output topic"
+    },
+    {
+        "env_name": "KAFKA_ALERTS_TOPIC",
+        "variable_type": "String",
+        "mandatory": false,
+        "default_value": "condense.pulsefleet.alerts",
+        "about_variable": "Alerts output topic"
+    },
+    {
+        "env_name": "KAFKA_BROKERS",
+        "variable_type": "String",
+        "mandatory": false,
+        "default_value": "localhost:9092",
+        "about_variable": "Kafka broker addresses"
+    },
+    {
+        "env_name": "KAFKA_CLIENT_ID",
+        "variable_type": "String",
+        "mandatory": false,
+        "default_value": "pulsefleet",
+        "about_variable": "Kafka client identifier"
+    },
+    {
+        "env_name": "KAFKA_SECURITY_PROTOCOL",
+        "variable_type": "String",
+        "mandatory": false,
+        "default_value": "PLAINTEXT",
+        "about_variable": "Kafka security protocol"
+    },
+    {
+        "env_name": "KAFKA_SASL_MECHANISM",
+        "variable_type": "String",
+        "mandatory": false,
+        "default_value": "PLAIN",
+        "about_variable": "Kafka SASL mechanism"
+    },
+    {
+        "env_name": "KAFKA_SASL_USERNAME",
+        "variable_type": "String",
+        "mandatory": false,
+        "about_variable": "Kafka SASL username"
+    },
+    {
+        "env_name": "KAFKA_SASL_PASSWORD",
+        "variable_type": "Password",
+        "mandatory": false,
+        "about_variable": "Kafka SASL password"
+    },
+    {
+        "env_name": "KAFKA_SSL_REJECT_UNAUTHORIZED",
+        "variable_type": "Boolean",
+        "mandatory": false,
+        "default_value": "true",
+        "about_variable": "Verify Kafka TLS cert"
+    },
+    {
+        "env_name": "KAFKA_SSL_CA_PATH",
+        "variable_type": "String",
+        "mandatory": false,
+        "about_variable": "Path to Kafka CA cert"
+    },
+    {
+        "env_name": "CONDENSE_TRANSFORM_GROUP_ID",
+        "variable_type": "String",
+        "mandatory": false,
+        "default_value": "pulsefleet-condense-transform-group",
+        "about_variable": "Kafka consumer group ID"
+    },
+    {
+        "env_name": "CONDENSE_WORKSPACE_NAME",
+        "variable_type": "String",
+        "mandatory": false,
+        "default_value": "pulsefleet-dev",
+        "about_variable": "Condense workspace name"
+    },
+    {
+        "env_name": "CONDENSE_PIPELINE_NAME",
+        "variable_type": "String",
+        "mandatory": false,
+        "default_value": "ambulance-telemetry-pipeline",
+        "about_variable": "Condense pipeline name"
+    },
+    {
+        "env_name": "ALERT_ENGINE_TEMP_WARNING_C",
+        "variable_type": "Float",
+        "mandatory": false,
+        "default_value": "98",
+        "about_variable": "Engine temp warning limit"
+    },
+    {
+        "env_name": "ALERT_ENGINE_TEMP_CRITICAL_C",
+        "variable_type": "Float",
+        "mandatory": false,
+        "default_value": "108",
+        "about_variable": "Engine temp critical limit"
+    },
+    {
+        "env_name": "ALERT_BATTERY_WARNING_V",
+        "variable_type": "Float",
+        "mandatory": false,
+        "default_value": "12.0",
+        "about_variable": "Battery warning voltage"
+    },
+    {
+        "env_name": "ALERT_BATTERY_CRITICAL_V",
+        "variable_type": "Float",
+        "mandatory": false,
+        "default_value": "11.3",
+        "about_variable": "Battery critical voltage"
+    },
+    {
+        "env_name": "ALERT_FUEL_WARNING_PCT",
+        "variable_type": "Float",
+        "mandatory": false,
+        "default_value": "20",
+        "about_variable": "Fuel warning percent"
+    },
+    {
+        "env_name": "ALERT_FUEL_CRITICAL_PCT",
+        "variable_type": "Float",
+        "mandatory": false,
+        "default_value": "10",
+        "about_variable": "Fuel critical percent"
+    },
+    {
+        "env_name": "ALERT_TIRE_MIN_WARNING_PSI",
+        "variable_type": "Float",
+        "mandatory": false,
+        "default_value": "28",
+        "about_variable": "Tire low warning pressure"
+    },
+    {
+        "env_name": "ALERT_TIRE_MIN_CRITICAL_PSI",
+        "variable_type": "Float",
+        "mandatory": false,
+        "default_value": "24",
+        "about_variable": "Tire low critical pressure"
+    },
+    {
+        "env_name": "ALERT_TIRE_MAX_WARNING_PSI",
+        "variable_type": "Float",
+        "mandatory": false,
+        "default_value": "42",
+        "about_variable": "Tire high warning pressure"
+    },
+    {
+        "env_name": "ALERT_TIRE_MAX_CRITICAL_PSI",
+        "variable_type": "Float",
+        "mandatory": false,
+        "default_value": "46",
+        "about_variable": "Tire high critical pressure"
+    },
+    {
+        "env_name": "ALERT_OVERSPEED_WARNING_KMH",
+        "variable_type": "Float",
+        "mandatory": false,
+        "default_value": "95",
+        "about_variable": "Overspeed warning limit"
+    },
+    {
+        "env_name": "ALERT_OVERSPEED_CRITICAL_KMH",
+        "variable_type": "Float",
+        "mandatory": false,
+        "default_value": "115",
+        "about_variable": "Overspeed critical limit"
+    }
+]

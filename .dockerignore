@@ -1,0 +1,36 @@
+# Keep the Condense build context lean and reproducible.
+# The image only needs the root manifests + the condense/custom-transform workspace.
+
+# VCS
+.git
+.gitignore
+
+# Installed dependencies (rebuilt inside the image)
+**/node_modules
+
+# Build output (rebuilt inside the image)
+**/dist
+**/build
+**/coverage
+.vite
+
+# Workspaces NOT used by this image
+backend
+frontend
+simulator
+database
+docs
+
+# Local env & secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.crt
+
+# Logs & OS files
+logs
+*.log
+.DS_Store
+Thumbs.db
